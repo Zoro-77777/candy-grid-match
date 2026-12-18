@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Trophy } from "lucide-react";
 
+import { AddCashLink, tooLowToPay } from "../components/AddCashLink";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { Notice } from "../components/ui/notice";
@@ -132,6 +133,7 @@ export function PostScore({ board, score, extra, className = "" }: { board: Lead
       <p className="text-xs text-muted-foreground">
         {board.inMiniPay ? "Posting costs a small network fee, paid in dollars." : "Posting asks your wallet for one free signature, no fee. Playing never needs a wallet."}
       </p>
+      {board.inMiniPay && <AddCashLink className="w-full" label="Add cash for the network fee" />}
       {session.error && !board.error && (
         <Notice tone="danger" className="p-3">
           {session.error}
@@ -139,9 +141,12 @@ export function PostScore({ board, score, extra, className = "" }: { board: Lead
       )}
       {result && result !== "failed" && <p className="text-sm">{SAID[result]}</p>}
       {result === "failed" && board.error && (
-        <p className="text-sm text-danger" role="alert">
-          {board.error}
-        </p>
+        <div className="space-y-2">
+          <p className="text-sm text-danger" role="alert">
+            {board.error}
+          </p>
+          {tooLowToPay(board.error) && <AddCashLink className="w-full sm:w-auto" />}
+        </div>
       )}
     </form>
   );
