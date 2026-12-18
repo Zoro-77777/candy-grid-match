@@ -3,7 +3,9 @@ import { Trophy } from "lucide-react";
 
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
+import { Notice } from "../components/ui/notice";
 import { Skeleton } from "../components/ui/skeleton";
+import { useDbSession } from "../lib/useDb";
 import { shortAddress } from "../lib/utils";
 import { savedName, type BoardEntry, type LeaderboardState, type PostResult } from "./leaderboard";
 
@@ -61,8 +63,36 @@ export function Leaderboard({
           })}
         </ol>
       )}
+      <SessionRow />
       <p className="mt-3 text-xs text-muted-foreground">Scores are sent by players' own devices.</p>
     </section>
+  );
+}
+
+/** Who is signed in for saved data, and a way to sign out. Shown under the board. */
+function SessionRow() {
+  const session = useDbSession();
+  if (session.loading) return null;
+  if (!session.signedIn) {
+    return (
+      <p className="mt-3 border-t border-border pt-3 text-xs text-muted-foreground">
+        Not signed in. Posting a score connects your wallet and asks for one free signature, no fee.
+      </p>
+    );
+  }
+  const who = session.wallet ? shortAddress(session.wallet) : session.email ?? "your account";
+  return (
+    <div className="mt-3 space-y-2 border-t border-border pt-3">
+      <div className="flex items-center justify-between gap-2 text-xs">
+        <span className="text-muted-foreground">
+          Signed in as <span className="font-medium text-foreground">{who}</span>
+        </span>
+        <Button size="sm" variant="ghost" className="min-h-9 shrink-0" disabled={session.signingIn} onClick={() => void session.signOut()}>
+          Sign out
+        </Button>
+      </div>
+      {session.error && <Notice tone="danger">{session.error}</Notice>}
+    </div>
   );
 }
 
@@ -79,6 +109,7 @@ const SAID: Record<Exclude<PostResult, "failed">, string> = {
 export function PostScore({ board, score, extra, className = "" }: { board: LeaderboardState; score: number; extra?: string; className?: string }) {
   const [name, setName] = useState(savedName);
   const [result, setResult] = useState<PostResult | null>(null);
+  const session = useDbSession();
   if (score <= 0) return null;
   if (result === "saved") return <p className={"text-sm font-medium " + className}>{SAID.saved}</p>;
   return (
@@ -101,6 +132,11 @@ export function PostScore({ board, score, extra, className = "" }: { board: Lead
       <p className="text-xs text-muted-foreground">
         {board.inMiniPay ? "Posting costs a small network fee, paid in dollars." : "Posting asks your wallet for one free signature, no fee. Playing never needs a wallet."}
       </p>
+      {session.error && !board.error && (
+        <Notice tone="danger" className="p-3">
+          {session.error}
+        </Notice>
+      )}
       {result && result !== "failed" && <p className="text-sm">{SAID[result]}</p>}
       {result === "failed" && board.error && (
         <p className="text-sm text-danger" role="alert">

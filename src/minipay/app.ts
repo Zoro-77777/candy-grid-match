@@ -13,7 +13,7 @@ export const MINI_APP = {
     "Open Gem Harvest in MiniPay and tap Play.",
     "Tap two or more touching gems of the same kind to burst them.",
     "Four or more sets off a chain burst that pops the gems touching it.",
-    "Post your best score to the leaderboard if you want to share it.",
+    "Post your best score to the leaderboard when you have a good run, one free signature, no fee.",
   ],
   /** Anything the app keeps about people besides their wallet address, e.g. "Your orders are kept on this phone." Empty if nothing. */
   keeps: "Your best score, sound and vibration settings are kept on this phone. A name you post with a score is shown on the public leaderboard with your wallet address.",

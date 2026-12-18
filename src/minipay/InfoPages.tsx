@@ -34,7 +34,7 @@ export function InfoPage({ kind }: { kind: InfoKind }) {
     return (
       <Page title={"About " + a.name}>
         <p>{a.tagline}</p>
-        <p>{a.name} is made by {a.publisher}. It works inside MiniPay and takes payments in dollar coins.</p>
+        <p>{a.name} is made by {a.publisher}. It is a free gem puzzle that works in your phone browser and inside MiniPay, and it is not operated by Opera or MiniPay.</p>
       </Page>
     );
   }
@@ -46,7 +46,7 @@ export function InfoPage({ kind }: { kind: InfoKind }) {
             <li key={step}>{step}</li>
           ))}
         </ol>
-        <p>Need money in your wallet first? Use Add cash in MiniPay.</p>
+        <p>Playing is free and needs no wallet. Connecting a wallet is only for posting a score to the leaderboard.</p>
       </Page>
     );
   }
@@ -54,8 +54,8 @@ export function InfoPage({ kind }: { kind: InfoKind }) {
     return (
       <Page title="Terms">
         <p>{a.name} is run by {a.publisher}. It is not run by Opera or MiniPay.</p>
-        <p>Payments are sent from your own MiniPay wallet. You confirm every payment yourself, and this app cannot take money from your wallet without it.</p>
-        <p>A payment that has gone through cannot be undone by this app. Check the amount before you confirm.</p>
+        <p>Playing is free. Posting a score to the leaderboard asks your wallet for one signature, which is not a transaction and costs no gas.</p>
+        <p>Scores are sent by players' own devices and may be removed if the leaderboard is abused.</p>
         <p>The app is offered as it is, and it may change or stop. These are plain-words terms, not legal advice.</p>
       </Page>
     );
@@ -66,6 +66,7 @@ export function InfoPage({ kind }: { kind: InfoKind }) {
         <p>{a.name} does not ask for your name, email or phone number.</p>
         <p>Your wallet address and your payments are public on the blockchain. Nobody, including us, can remove them.</p>
         {a.keeps ? <p>{a.keeps}</p> : <p>The app keeps nothing else about you.</p>}
+        <p>You can ask to have the scores saved under your wallet deleted by writing to the support contact below.</p>
       </Page>
     );
   }
@@ -78,7 +79,7 @@ export function InfoPage({ kind }: { kind: InfoKind }) {
       ) : (
         <p>Message {a.publisher} where you found this app, and say what happened and when.</p>
       )}
-      <p>A payment that failed does not take your money. If one looks stuck, check your MiniPay history first.</p>
+      <p>A score that did not post changes nothing else: your best score stays on this device and you can try posting again.</p>
     </Page>
   );
 }
