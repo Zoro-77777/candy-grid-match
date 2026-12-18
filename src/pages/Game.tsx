@@ -47,6 +47,8 @@ interface Splendid {
   text: string;
   colour: string;
   left: number;
+  /** True for the end-of-round word, which stays until the round starts again. */
+  stay?: boolean;
 }
 
 interface Run {
@@ -168,9 +170,12 @@ export default function Game() {
     run.over = true;
     setScreen("over");
     probe(run.score);
-    if (saveBest(run.score, "gemharvest")) setBest(run.score);
-    sfx.lose();
-    buzz("over");
+    const record = saveBest(run.score, "gemharvest");
+    if (record) setBest(run.score);
+    // The end of the round is a tidy finish: a warm word stays on the board, with a chime.
+    if (run.score > 0) sfx.win();
+    else sfx.lose();
+    run.shout = { text: run.score >= 900 ? "Great job!" : "Well played!", colour: "#FFD84D", left: 2.6, stay: true };
   };
 
   /** The biggest group on the board right now: the move Hint pulses. */
@@ -199,34 +204,45 @@ export default function Game() {
     run.hintLeft = 0;
     if (result.chainDepth > 1) spawned("chain-burst");
 
-    // The electrocution: a jolt, small sparks off each gem, and bolts jumping between them.
-    // One note higher for every burst in the chain.
+    // The same colour in a straight line is rare and special: every gem of that line gets a real
+    // shock, bolts running down it, a heavier buzz in the hand and a zap. Everything else is just a
+    // quiet sparkle with no electricity and no vibration.
+    const lined = result.lined;
     const { x: gx, y: gy } = cellCentre(i);
-    fx.shake.hit(Math.min(7, 2 + result.chainDepth), result.chainDepth > 1 ? 0.24 : 0.14);
-    for (const cell of result.group) {
-      const { x, y } = cellCentre(cell);
-      const colour = SPARK[((run.cells[cell].kind % SPARK.length) + SPARK.length) % SPARK.length];
-      fx.particles.burst(x, y, { count: 4, color: colour, speed: 130, life: 0.28, size: 3 });
-      fx.bolts.crackle(x, y, CELL * 0.42, 2, VOLT[cell % VOLT.length]);
-    }
-    // Bolts run along the touching gems of the group, and on to the chain burst's cells.
-    const jumpCells = result.cleared.length > result.group.length ? result.cleared : result.group;
-    for (let k = 1; k < jumpCells.length; k++) {
-      const a = cellCentre(jumpCells[k - 1]);
-      const b = cellCentre(jumpCells[k]);
-      if (Math.abs(a.x - b.x) < CELL * 1.5 && Math.abs(a.y - b.y) < CELL * 1.5) {
-        fx.bolts.bolt(a.x, a.y, b.x, b.y, { color: VOLT[k % VOLT.length], jag: 6, life: 0.2, width: 1.6 });
+    if (lined) {
+      fx.shake.hit(Math.min(9, 3 + result.chainDepth), result.chainDepth > 1 ? 0.3 : 0.2);
+      for (const cell of result.lineUp) {
+        const { x, y } = cellCentre(cell);
+        const colour = SPARK[((run.cells[cell].kind % SPARK.length) + SPARK.length) % SPARK.length];
+        fx.particles.burst(x, y, { count: 7, color: colour, speed: 160, life: 0.32, size: 3 });
+        fx.bolts.crackle(x, y, CELL * 0.46, 3, VOLT[cell % VOLT.length]);
       }
+      // One long bolt down the line, cell to cell, so the straight match reads at a glance.
+      for (let k = 1; k < result.lineUp.length; k++) {
+        const a = cellCentre(result.lineUp[k - 1]);
+        const b = cellCentre(result.lineUp[k]);
+        fx.bolts.bolt(a.x, a.y, b.x, b.y, { color: VOLT[k % VOLT.length], jag: 7, life: 0.26, width: 2.2 });
+      }
+      // Electric zap, climbing with each chain.
+      zap([1, 2, 3, 4, 5][Math.min(4, result.chainDepth) - 1]);
+      [523, 659, 784, 988, 1175].slice(0, Math.min(5, result.chainDepth + 1)).forEach((f, n) => tone(f, 0.1, { delay: 0.08 + n * 0.06, type: "triangle" }));
+      // The heavy buzz: a long one for a chain, a longer one still for the face blast.
+      const blasted = result.cleared.length >= CELLS * 0.6;
+      buzz(blasted ? "blast" : result.chainDepth > 1 ? "hit" : "collect");
+    } else {
+      // No line, no shock: a quiet shiver of sparks and a light two-note chime, nothing in the hand.
+      fx.shake.hit(1, 0.08);
+      for (const cell of result.group) {
+        const { x, y } = cellCentre(cell);
+        const colour = SPARK[((run.cells[cell].kind % SPARK.length) + SPARK.length) % SPARK.length];
+        fx.particles.burst(x, y, { count: 3, color: colour, speed: 90, life: 0.24, size: 2.5 });
+      }
+      tone(659, 0.08, { type: "triangle", volume: 0.07 });
+      tone(880, 0.09, { type: "triangle", volume: 0.06, delay: 0.06 });
     }
     fx.popups.add(gx, gy - 10, "+" + result.score, "#FFC24D");
     if (result.chainDepth > 1) fx.popups.add(gx, gy - 34, "Chain x" + result.chainDepth + "!", "#EADFFF");
     fx.popups.add(gx, gy - 54, "+" + result.score, "#FFFFFF");
-    // Electric zap: a quick buzz of high square notes that climbs with each chain.
-    zap([1, 2, 3, 4, 5][Math.min(4, result.chainDepth) - 1]);
-    [523, 659, 784, 988, 1175].slice(0, Math.min(5, result.chainDepth + 1)).forEach((f, n) => tone(f, 0.1, { delay: 0.08 + n * 0.06, type: "triangle" }));
-    // A heavy jolt in the hand: a long buzz for a chain, a longer one still for the face blast.
-    const blasted = result.cleared.length >= CELLS * 0.6;
-    buzz(blasted ? "blast" : result.chainDepth > 1 ? "hit" : "collect");
 
     // The points count on above the gems they came from, one number per colour matched.
     const seenKind: number[] = [];
@@ -241,11 +257,13 @@ export default function Game() {
       fx.popups.add(p.x, p.y - 16, "+" + share, colour);
     }
 
-    // A good match gets a word stamped on the screen: three or more of a colour, a chain burst,
-    // the face blast, or any move that pays a lot.
-    if (blasted) run.shout = { text: "Boom!", colour: "#FF9AD5", left: 1.3 };
-    else if (result.chainDepth > 1 || result.groupSize >= 4) run.shout = { text: "Splendid", colour: "#FFD84D", left: 1.2 };
-    else if (result.score >= 220) run.shout = { text: "Splendid", colour: "#FFD84D", left: 1.0 };
+    // A rare shock in a straight line gets the big word on the screen.
+    if (lined) {
+      const blasted = result.cleared.length >= CELLS * 0.6;
+      run.shout = blasted
+        ? { text: "Boom!", colour: "#FF9AD5", left: 1.3 }
+        : { text: result.lineUp.length >= 4 ? "Wooow!" : "Splendid", colour: "#FFD84D", left: 1.2 };
+    }
 
     // The gems tumble down into the gaps; ones new from the top start a row above the board.
     const cells = run.cells;
@@ -255,8 +273,8 @@ export default function Game() {
       else if (result.cleared.indexOf(n) >= 0) cells[n].d = n - CELL;
       cells[n].kind = kind;
     }
-    // Only the matched colours of the group keep crackling; the chain burst's extra gems just spark.
-    for (const cell of result.group) run.shocks.push({ cell, left: 0.3 });
+    // Only a straight-line group crackles on after the burst; anything else just fades.
+    if (lined) for (const cell of result.lineUp) run.shocks.push({ cell, left: 0.34 });
 
     probe(run.score);
     if (run.moves <= 0 || run.grid.stuck()) finish(run);
@@ -348,14 +366,13 @@ export default function Game() {
     // The word for a good match: it punches in with a bounce over the board, then fades away.
     if (dt > 0 && run.shout) {
       const shout = run.shout;
-      shout.left -= dt;
-      if (shout.left <= 0) {
+      if (!shout.stay) shout.left -= dt;
+      if (!shout.stay && shout.left <= 0) {
         run.shout = null;
       } else {
-        const age = 1.2 - Math.min(1.2, shout.left);
+        const age = shout.stay ? 1.2 : 1.2 - Math.min(1.2, shout.left);
         const pop = age < 0.22 ? ease.back(age / 0.22) : 1;
-        const fade = shout.left < 0.35 ? shout.left / 0.35 : 1;
-        const cx = W / 2;
+        const fade = shout.stay ? 1 : shout.left < 0.35 ? shout.left / 0.35 : 1;        const cx = W / 2;
         const cy = BOARD_Y + (ROWS * CELL) / 2 - 10;
         ctx.save();
         ctx.globalAlpha = fade;

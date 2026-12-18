@@ -74,6 +74,10 @@ export function bonusMoves(size: number): number {
 export interface MoveResult {
   /** The group that was tapped. */
   group: number[];
+  /** The cells of the tapped group that share a straight line (a row, a column or a diagonal). */
+  lineUp: number[];
+  /** True when three or more of the matched colour stood in one straight line: the rare shock. */
+  lined: boolean;
   groupSize: number;
   /** Every cell cleared, the group and the chain burst, in the order the light reached them. */
   cleared: number[];
@@ -208,6 +212,40 @@ export class Board {
     return out.length >= 2 ? out : [];
   }
 
+  /**
+   * The cells of a group that stand in one straight line: a row, a column, or a clean diagonal.
+   * Three or more together in a line is what earns the shock.
+   */
+  lineOf(group: number[]): number[] {
+    const cols = new Map<number, number[]>();
+    const rows = new Map<number, number[]>();
+    const diagDown = new Map<number, number[]>();
+    const diagUp = new Map<number, number[]>();
+    const push = (m: Map<number, number[]>, key: number, cell: number) => {
+      const list = m.get(key);
+      if (list) list.push(cell);
+      else m.set(key, [cell]);
+    };
+    for (const cell of group) {
+      const c = cell % COLS;
+      const r = (cell - c) / COLS;
+      push(cols, c, cell);
+      push(rows, r, cell);
+      push(diagDown, r - c, cell);
+      push(diagUp, r + c, cell);
+    }
+    let best: number[] = [];
+    for (const map of [rows, cols, diagDown, diagUp]) {
+      for (const list of map.values()) if (list.length > best.length) best = list;
+    }
+    return best;
+  }
+
+  /** True when three or more gems of this group sit in one straight line. */
+  lined(group: number[]): boolean {
+    return this.lineOf(group).length >= 3;
+  }
+
   /** Whether the cell holds the bonus face: drawn as the face, matched as its own colour. */
   isFace(i: number): boolean {
     return i >= 0 && i < CELLS && this.cells[i] === this.faceKind;
@@ -331,8 +369,11 @@ export class Board {
       this.drop(landed);
       total *= chainDepth;
     }
+    const lineUp = this.lineOf(group);
     return {
       group,
+      lineUp,
+      lined: lineUp.length >= 3,
       groupSize: group.length,
       cleared,
       chainDepth,
