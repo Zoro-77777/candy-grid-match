@@ -16,9 +16,9 @@ import { sfx, isMuted, setMuted, tone } from "../game/sound";
 import { Bolts, Particles, Popups, Shake, lerp } from "../game/juice";
 import { declareGame, moved, probe, spawned } from "../game/probe";
 import { CELLS, COLS, ROWS, Board as Grid, roundSetup } from "../game/harvest";
-import { GEM_COLOURS, drawBoardGlass, drawGem, drawGemIcon, drawSlot, drawStall } from "../game/gems";
+import { GEM_COLOURS, drawBoardGlass, drawFace, drawGem, drawGemIcon, drawSlot, drawStall } from "../game/gems";
 
-declareGame({ style: "puzzle", controls: ["tap", "buttons"] });
+declareGame({ style: "puzzle", controls: ["tap"] });
 
 const W = 360;
 const H = 640;
@@ -54,7 +54,7 @@ interface Run {
   hint: number[];
   hintLeft: number;
   undo: Snapshot | null;
-  /** Cells still crackling with electricity after they burst. */
+    /** Cells still crackling with electricity after they burst. */
   shocks: Array<{ cell: number; left: number }>;
   over: boolean;
 }
@@ -167,20 +167,15 @@ export default function Game() {
 
   /** The biggest group on the board right now: the move Hint pulses. */
   const bestGroup = (run: Run): number[] => {
-    const grid = run.grid;
-    let best: number[] = [];
-    for (let i = 0; i < CELLS; i++) {
-      if (grid.cells[i] < 0) continue;
-      const group = grid.groupAt(i);
-      if (group.length > best.length) best = group;
-    }
-    return best.length >= 2 ? best : [];
+    return run.grid.bestGroup();
   };
 
   /** Burst the group the finger tapped (or the one Hint showed). Returns true when it counted as a move. */
   const tapCell = (i: number, run: Run, force = false): boolean => {
     if (run.over || i < 0 || run.grid.cells[i] < 0) return false;
-    const group = run.grid.groupAt(i);
+    // Colours are scattered, so the gems of a colour are matched wherever they sit: any cell
+    // holding a colour with enough of it on the board (three for the face) is a move.
+    const group = run.grid.groupOfKind(run.grid.cells[i]);
     if (group.length < 2 && !force) return false;
 
     run.undo = { cells: new Int16Array(run.grid.cells), score: run.score, moves: run.moves, groups: run.groups };
@@ -199,10 +194,10 @@ export default function Game() {
     // The electrocution: a jolt, small sparks off each gem, and bolts jumping between them.
     // One note higher for every burst in the chain.
     const { x: gx, y: gy } = cellCentre(i);
-    fx.shake.hit(Math.min(5, 1.5 + result.chainDepth), result.chainDepth > 1 ? 0.22 : 0.12);
+    fx.shake.hit(Math.min(7, 2 + result.chainDepth), result.chainDepth > 1 ? 0.24 : 0.14);
     for (const cell of result.group) {
       const { x, y } = cellCentre(cell);
-      const colour = SPARK[run.cells[cell].kind % SPARK.length];
+      const colour = SPARK[((run.cells[cell].kind % SPARK.length) + SPARK.length) % SPARK.length];
       fx.particles.burst(x, y, { count: 4, color: colour, speed: 130, life: 0.28, size: 3 });
       fx.bolts.crackle(x, y, CELL * 0.42, 2, VOLT[cell % VOLT.length]);
     }
@@ -220,8 +215,9 @@ export default function Game() {
     // Electric zap: a quick buzz of high square notes that climbs with each chain.
     zap([1, 2, 3, 4, 5][Math.min(4, result.chainDepth) - 1]);
     [523, 659, 784, 988, 1175].slice(0, Math.min(5, result.chainDepth + 1)).forEach((f, n) => tone(f, 0.1, { delay: 0.08 + n * 0.06, type: "triangle" }));
-    // A small jolt in the hand, a little stronger with each chain in the move.
-    buzz(result.chainDepth > 1 ? "collect" : "tap");
+    // A heavy jolt in the hand: a long buzz for a chain, a longer one still for the face blast.
+    const blasted = result.cleared.length >= CELLS * 0.6;
+    buzz(blasted ? "blast" : result.chainDepth > 1 ? "hit" : "collect");
 
     // The gems tumble down into the gaps; ones new from the top start a row above the board.
     const cells = run.cells;
@@ -231,7 +227,8 @@ export default function Game() {
       else if (result.cleared.indexOf(n) >= 0) cells[n].d = n - CELL;
       cells[n].kind = kind;
     }
-    for (const cell of result.cleared) run.shocks.push({ cell, left: 0.26 });
+    // Only the matched colours of the group keep crackling; the chain burst's extra gems just spark.
+    for (const cell of result.group) run.shocks.push({ cell, left: 0.3 });
 
     probe(run.score);
     if (run.moves <= 0 || run.grid.stuck()) finish(run);
@@ -316,8 +313,9 @@ export default function Game() {
       const y = BOARD_Y + r * CELL + CELL / 2;
       const hinted = dt > 0 && run.hint.indexOf(n) >= 0;
       const glow = hinted ? 0.55 + Math.sin(time * 6) * 0.35 : 0;
-      drawGem(ctx, x, y, CELL * (hinted ? 0.8 + Math.sin(time * 6) * 0.03 : 0.8), cell.kind, glow);
-    }
+      const size = CELL * (hinted ? 0.8 + Math.sin(time * 6) * 0.03 : 0.8);
+      if (cell.kind === run.grid.faceKind) drawFace(ctx, x, y, size, time, glow);
+      else drawGem(ctx, x, y, size, cell.kind, glow);    }
 
     // A cell that just burst keeps crackling for a moment: small arcs and a thin spark ring, no light.
     if (dt > 0) {

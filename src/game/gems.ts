@@ -61,10 +61,91 @@ export function drawGem(ctx: CanvasRenderingContext2D, x: number, y: number, siz
   ctx.stroke();
 }
 
+/**
+ * The bonus face: a glowing violet gem with eyes that blink, a wobbling grin and a sparkle crown.
+ * Matched as its own colour, and the only gem that sets off the big blast. Time drives the animation.
+ */
+export function drawFace(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, time: number, glow = 0): void {
+  const r = size / 2;
+  const pulse = 0.5 + 0.5 * Math.sin(time * 4);
+  if (glow > 0) {
+    ctx.globalAlpha = Math.min(0.9, glow);
+    const hintHalo = ctx.createRadialGradient(x, y, r * 0.3, x, y, r * 1.8);
+    hintHalo.addColorStop(0, "#FFE58A");
+    hintHalo.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = hintHalo;
+    ctx.beginPath();
+    ctx.arc(x, y, r * 1.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+  ctx.globalAlpha = 0.35 + 0.25 * pulse;
+  const halo = ctx.createRadialGradient(x, y, r * 0.3, x, y, r * 1.8);
+  halo.addColorStop(0, "#C9A6FF");
+  halo.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = halo;
+  ctx.beginPath();
+  ctx.arc(x, y, r * 1.8, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalAlpha = 1;
+  const grad = ctx.createLinearGradient(x - r, y - r, x + r, y + r);
+  grad.addColorStop(0, "#F3E6FF");
+  grad.addColorStop(0.35, "#B472FF");
+  grad.addColorStop(1, "#4B1880");
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = "rgba(255,255,255,0.4)";
+  ctx.lineWidth = Math.max(1, size * 0.035);
+  ctx.beginPath();
+  ctx.arc(x, y, r - 0.5, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Eyes that blink every few seconds.
+  const blink = Math.sin(time * 1.6) > 0.96 ? 0.15 : 1;
+  ctx.fillStyle = "#1B0A2E";
+  for (const side of [-1, 1]) {
+    ctx.beginPath();
+    ctx.ellipse(x + side * r * 0.32, y - r * 0.16, r * 0.13, r * 0.2 * blink, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = "#FFFFFF";
+  for (const side of [-1, 1]) {
+    ctx.beginPath();
+    ctx.arc(x + side * r * 0.32 - r * 0.04, y - r * 0.22, r * 0.05 * blink, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // A grin that grows and shrinks as it giggles.
+  const grin = 0.22 + 0.12 * pulse;
+  ctx.strokeStyle = "#1B0A2E";
+  ctx.lineWidth = Math.max(1.2, size * 0.06);
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.arc(x, y + r * 0.12, r * 0.42, 0.15 * Math.PI, (1 - 0.15) * Math.PI - grin * 0.3);
+  ctx.stroke();
+  // A little crown of sparks above the head.
+  ctx.fillStyle = "#FFE58A";
+  for (let i = -1; i <= 1; i++) {
+    const sx = x + i * r * 0.34;
+    const sy = y - r * 0.86 - (i === 0 ? r * 0.12 : 0);
+    ctx.beginPath();
+    ctx.arc(sx, sy + Math.sin(time * 5 + i) * r * 0.04, r * 0.07, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
 /** A single gem for a <Sprite>: the draw callback Sprite wants. */
 export function drawGemIcon(kind: number, size: number) {
   return (ctx: CanvasRenderingContext2D, w: number, h: number) => {
     drawGem(ctx, w / 2, h / 2, Math.min(w, h) * 0.86, kind);
+  };
+}
+
+/** A smiley face for the bonus gem, so the menu and the power-up list show it too. */
+export function drawFaceIcon(size: number) {
+  return (ctx: CanvasRenderingContext2D, w: number, h: number) => {
+    drawFace(ctx, w / 2, h / 2, Math.min(w, h) * 0.86, 0.6);
   };
 }
 

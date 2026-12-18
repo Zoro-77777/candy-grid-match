@@ -8,9 +8,56 @@ export const CELLS = COLS * ROWS;
 /** Four or more in one group sets off the chain burst. */
 export const CHAIN_AT = 4;
 
+/** Slot values that are not a gem kind: -3 marks the bonus face in the deal, -2 an empty slot. */
+export const FACE = -3;
+export const EMPTY = -2;
+
+/** How many real gem colours a board can hold at most. */
+export const GEM_KINDS = 6;
+
+/** A group this big that holds the face colour sets off the big blast: nearly every other gem goes. */
+export const FACE_BLAST_AT = 3;
+
 /** Moves a round starts with, and how many kinds of gem are on the board: each round is tighter. */
 export function roundSetup(level: number): { moves: number; kinds: number } {
-  return { moves: Math.max(13, 24 - level * 2), kinds: Math.min(5, 3 + Math.floor(level / 3)) };
+  return { moves: Math.max(9, 18 - level * 2), kinds: Math.min(5, 4 + Math.floor((level + 1) / 2)) };
+}
+
+/**
+ * Deal the board so the same colours are scattered: no two touching gems of the same kind start
+ * side by side, so every group has to be found across the grid.
+ */
+export function scatter(cells: Int16Array, kinds: number): void {
+  for (let i = 0; i < cells.length; i++) {
+    const c = i % COLS;
+    const r = (i - c) / COLS;
+    const taken = new Set<number>();
+    if (c > 0 && cells[i - 1] >= 0) taken.add(cells[i - 1]);
+    if (r > 0 && cells[i - COLS] >= 0) taken.add(cells[i - COLS]);
+    let kind = Math.floor(Math.random() * kinds);
+    for (let tries = 0; tries < 12 && taken.has(kind); tries++) kind = Math.floor(Math.random() * kinds);
+    cells[i] = kind;
+  }
+  // One face is seeded per round, well away from the edges so it can be reached.
+  const faceColour = kinds < GEM_KINDS ? kinds : 0;
+  const spot = (1 + Math.floor(Math.random() * (ROWS - 2))) * COLS + (1 + Math.floor(Math.random() * (COLS - 2)));
+  cells[spot] = faceColour;
+  // Its colour keeps a small group of its own scattered around it, so the face can be matched: three
+  // of its colour, apart from each other, so a pair of them is a move that fires the blast.
+  const faceSpots: number[] = [spot];
+  for (let extra = 0; extra < 2; extra++) {
+    for (let tries = 0; tries < 32; tries++) {
+      const n = Math.floor(Math.random() * cells.length);
+      const c = n % COLS;
+      const r = (n - c) / COLS;
+      const apart = faceSpots.every((s) => Math.max(Math.abs((s % COLS) - c), Math.abs(((s - (s % COLS)) / COLS) - r)) > 1);
+      if (cells[n] !== faceColour && apart) {
+        cells[n] = faceColour;
+        faceSpots.push(n);
+        break;
+      }
+    }
+  }
 }
 
 /** The score for clearing a group of `size` gems. Bigger groups pay far better than small ones. */
@@ -49,9 +96,21 @@ export class Board {
   private seen = new Uint8Array(CELLS);
   private touched = new Uint8Array(CELLS);
 
-  constructor(public kinds = 4, cells?: Int16Array) {
+  constructor(kinds = 4, cells?: Int16Array) {
+    // One extra kind is reserved for the face, so cells only ever hold real colours.
+    this.kinds = Math.min(kinds + 1, GEM_KINDS);
     this.cells = cells ?? new Int16Array(CELLS);
     if (!cells) this.fill();
+  }
+
+  kinds: number;
+
+  /**
+   * A face only lights on the right colour: a face matches with the colour the board deals it, and
+   * that colour is picked fresh for every deal. Faces of the same colour also match each other.
+   */
+  get faceKind(): number {
+    return this.kinds;
   }
 
   at(c: number, r: number): number {
@@ -63,9 +122,15 @@ export class Board {
     return new Board(this.kinds, new Int16Array(this.cells));
   }
 
-  /** Rub out the board and scatter gems again. */
+  /** Rub out the board and scatter gems again, with the same colours kept apart. */
   fill(): void {
-    for (let i = 0; i < CELLS; i++) this.cells[i] = Math.floor(Math.random() * this.kinds);
+    scatter(this.cells, this.kinds);
+  }
+
+  /** The kind of gem a random new gem is: a face-coloured gem now and then, most often a plain colour. */
+  private fresh(): number {
+    if (Math.random() < 0.06) return this.faceKind;
+    return Math.floor(Math.random() * Math.min(this.kinds, GEM_KINDS));
   }
 
   /** The whole group of touching gems of the same kind as the gem at cell i. */
@@ -101,17 +166,51 @@ export class Board {
     return out;
   }
 
-  /** Every group of two or more: the moves this board offers. */
+  /**
+   * Every group of the same kind worth matching, touching or not. With the colours scattered the
+   * gems of a colour sit apart, so any pair of the same kind is a move: tap one of them to match
+   * them. Faces are only matched when three or more are together.
+   */
   groups(): number[][] {
-    const out: number[][] = [];
-    const taken = new Uint8Array(CELLS);
+    const buckets = new Map<number, number[]>();
     for (let i = 0; i < CELLS; i++) {
-      if (taken[i] || this.cells[i] < 0) continue;
-      const group = this.groupAt(i);
-      for (const g of group) taken[g] = 1;
-      if (group.length >= 2) out.push(group);
+      const k = this.cells[i];
+      if (k === EMPTY) continue;
+      const list = buckets.get(k);
+      if (list) list.push(i);
+      else buckets.set(k, [i]);
+    }
+    const out: number[][] = [];
+    for (const [kind, list] of buckets) {
+      if (kind === this.faceKind) {
+        if (list.length >= FACE_BLAST_AT) out.push(list);
+      } else if (list.length >= 2) {
+        out.push(list);
+      }
     }
     return out;
+  }
+
+  /** The biggest group of a colour on the board, used after a blast fills the board again. */
+  private biggestGroup(): number[] {
+    let best: number[] = [];
+    for (const group of this.groups()) {
+      if (group.length >= CHAIN_AT && group.length > best.length && this.cells[group[0]] !== this.faceKind) best = group;
+    }
+    return best;
+  }
+
+  /** The group of a kind that shares the most with the board around it, for the hint. */
+  groupOfKind(kind: number): number[] {
+    const out: number[] = [];
+    for (let i = 0; i < CELLS; i++) if (this.cells[i] === kind) out.push(i);
+    if (kind === this.faceKind) return out.length >= FACE_BLAST_AT ? out : [];
+    return out.length >= 2 ? out : [];
+  }
+
+  /** Whether the cell holds the bonus face: drawn as the face, matched as its own colour. */
+  isFace(i: number): boolean {
+    return i >= 0 && i < CELLS && this.cells[i] === this.faceKind;
   }
 
   /** What clearing this group would pay, chain burst included: used to pick the hint. */
@@ -155,26 +254,23 @@ export class Board {
     this.fill();
   }
 
-  /** No group of two or more left: the round has nowhere to go and ends. */
+  /** No group worth matching left: the round has nowhere to go and ends. */
   stuck(): boolean {
-    for (let i = 0; i < CELLS; i++) {
-      const kind = this.cells[i];
-      if (kind < 0) continue;
-      const c = i % COLS;
-      const r = (i - c) / COLS;
-      if (c < COLS - 1 && this.cells[i + 1] === kind) return false;
-      if (r < ROWS - 1 && this.cells[i + COLS] === kind) return false;
-    }
-    return true;
+    return this.groups().length === 0;
   }
 
   /**
-   * Clear the group at cell i, set off the chain burst when it is four or more, and let new gems
-   * drop in. Returns null when that cell is not part of a group of two or more: not a move.
+   * Clear the group at cell i. A face matched in a big enough group sets off the big blast: nearly
+   * every other gem goes. Four or more still sets off the chain burst. Returns null when that cell
+   * is not part of a group of two or more: not a move.
    */
   play(i: number): MoveResult | null {
-    const group = this.groupAt(i);
+    const kind = this.cells[i];
+    if (kind < 0) return null;
+    const group = this.groupOfKind(kind);
     if (group.length < 2) return null;
+    const isFaceMove = kind === this.faceKind && group.length >= FACE_BLAST_AT;
+    if (kind === this.faceKind && !isFaceMove) return null;
     const cleared: number[] = [];
     const landed = new Uint8Array(CELLS);
     let queue = group;
@@ -185,7 +281,7 @@ export class Board {
       chainDepth++;
       for (const cell of queue) {
         if (this.cells[cell] < 0) continue;
-        this.cells[cell] = -1;
+        this.cells[cell] = EMPTY;
         cleared.push(cell);
       }
       if (depth === 0) {
@@ -193,8 +289,21 @@ export class Board {
       } else {
         total += 40 * Math.min(queue.length, 6);
       }
-      // Four or more in the burst: every gem touching it, of any kind, goes up as well.
-      if (queue.length >= CHAIN_AT) {
+      // The big blast: the face matched in a group of three or more clears almost every other gem.
+      if (depth === 0 && queue.some((cell) => this.isFace(cell)) && queue.length >= FACE_BLAST_AT) {
+        const keep = new Set(queue);
+        for (let n = 0; n < CELLS; n++) {
+          if (this.cells[n] >= 0 && !keep.has(n)) {
+            this.cells[n] = EMPTY;
+            cleared.push(n);
+          }
+        }
+        total += 300;
+        this.drop(landed);
+        // A blast that fills a new large group of a colour sets off one more burst.
+        const again = this.biggestGroup();
+        queue = again.length >= CHAIN_AT ? again : [];
+      } else if (queue.length >= CHAIN_AT) {
         this.touched.fill(0);
         for (const cell of queue) {
           const c = cell % COLS;
@@ -239,16 +348,16 @@ export class Board {
       let write = ROWS - 1;
       for (let r = ROWS - 1; r >= 0; r--) {
         const v = this.cells[r * COLS + c];
-        if (v < 0) continue;
+        if (v === EMPTY) continue;
         if (write !== r) {
           this.cells[write * COLS + c] = v;
-          this.cells[r * COLS + c] = -1;
+          this.cells[r * COLS + c] = EMPTY;
         }
         landed[write * COLS + c] = 1;
         write--;
       }
       for (let r = write; r >= 0; r--) {
-        this.cells[r * COLS + c] = Math.floor(Math.random() * this.kinds);
+        this.cells[r * COLS + c] = this.fresh();
         landed[r * COLS + c] = 1;
       }
     }

@@ -1,8 +1,14 @@
 import { isMuted } from "./sound";
 
-// A small buzz on phones that can (most Android phones; iPhones ignore it). Off with the mute button,
+// A buzz on phones that can (most Android phones; iPhones ignore it). Off with the mute button,
 // or on its own with the Vibration switch (GameSettings).
-const PATTERNS = { tap: 10, collect: [12, 30, 12], hit: 60, over: [80, 60, 120] } as const;
+const PATTERNS = {
+  tap: [18],
+  collect: [22, 30, 24],
+  hit: [40, 25, 60],
+  blast: [60, 30, 90, 30, 120],
+  over: [70, 50, 110],
+}
 
 let on = true;
 try {
