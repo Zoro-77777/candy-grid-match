@@ -3,11 +3,11 @@ import { isMuted } from "./sound";
 // A buzz on phones that can (most Android phones; iPhones ignore it). Off with the mute button,
 // or on its own with the Vibration switch (GameSettings).
 const PATTERNS = {
-  tap: [18],
-  collect: [22, 30, 24],
-  hit: [40, 25, 60],
-  blast: [60, 30, 90, 30, 120],
-  over: [70, 50, 110],
+  tap: [20],
+  collect: [34, 34, 46],
+  hit: [60, 34, 90],
+  blast: [90, 40, 130, 40, 180],
+  over: [80, 50, 120],
 }
 
 let on = true;
