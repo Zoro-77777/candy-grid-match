@@ -13,9 +13,9 @@ import { useLeaderboard } from "../game/leaderboard";
 import { bestScore, saveBest } from "../game/storage";
 import { buzz } from "../game/haptics";
 import { sfx, isMuted, setMuted, tone } from "../game/sound";
-import { Bolts, Particles, Popups, Shake, lerp } from "../game/juice";
+import { Bolts, Particles, Popups, Shake, ease, lerp } from "../game/juice";
 import { declareGame, moved, probe, spawned } from "../game/probe";
-import { CELLS, COLS, ROWS, Board as Grid, roundSetup } from "../game/harvest";
+import { CELLS, COLS, ROWS, Board as Grid, groupScore, roundSetup } from "../game/harvest";
 import { GEM_COLOURS, drawBoardGlass, drawFace, drawGem, drawGemIcon, drawSlot, drawStall } from "../game/gems";
 
 declareGame({ style: "puzzle", controls: ["tap"] });
@@ -43,8 +43,16 @@ interface Snapshot {
   groups: number;
 }
 
+interface Splendid {
+  text: string;
+  colour: string;
+  left: number;
+}
+
 interface Run {
   grid: Grid;
+  /** The big word that just stamped itself on the screen: Splendid for a good match. */
+  shout: Splendid | null;
   cells: Cell[];
   level: number;
   score: number;
@@ -68,7 +76,7 @@ function cellsOf(grid: Grid): Cell[] {
 function newRun(level: number): Run {
   const { moves, kinds } = roundSetup(level);
   const grid = new Grid(kinds);
-  return { grid, cells: cellsOf(grid), level, score: 0, moves, groups: 0, bestChain: 0, hint: [], hintLeft: 0, undo: null, shocks: [], over: false };
+  return { grid, cells: cellsOf(grid), level, score: 0, moves, groups: 0, bestChain: 0, hint: [], hintLeft: 0, undo: null, shocks: [], shout: null, over: false };
 }
 
 function cellCentre(i: number): { x: number; y: number } {
@@ -212,12 +220,32 @@ export default function Game() {
     }
     fx.popups.add(gx, gy - 10, "+" + result.score, "#FFC24D");
     if (result.chainDepth > 1) fx.popups.add(gx, gy - 34, "Chain x" + result.chainDepth + "!", "#EADFFF");
+    fx.popups.add(gx, gy - 54, "+" + result.score, "#FFFFFF");
     // Electric zap: a quick buzz of high square notes that climbs with each chain.
     zap([1, 2, 3, 4, 5][Math.min(4, result.chainDepth) - 1]);
     [523, 659, 784, 988, 1175].slice(0, Math.min(5, result.chainDepth + 1)).forEach((f, n) => tone(f, 0.1, { delay: 0.08 + n * 0.06, type: "triangle" }));
     // A heavy jolt in the hand: a long buzz for a chain, a longer one still for the face blast.
     const blasted = result.cleared.length >= CELLS * 0.6;
     buzz(blasted ? "blast" : result.chainDepth > 1 ? "hit" : "collect");
+
+    // The points count on above the gems they came from, one number per colour matched.
+    const seenKind: number[] = [];
+    for (const cell of result.group) {
+      const kind = run.cells[cell].kind;
+      if (seenKind.indexOf(kind) >= 0) continue;
+      seenKind.push(kind);
+      const p = cellCentre(cell);
+      const count = result.group.filter((n) => run.cells[n].kind === kind).length;
+      const share = groupScore(count) * Math.max(1, result.chainDepth);
+      const colour = SPARK[((kind % SPARK.length) + SPARK.length) % SPARK.length];
+      fx.popups.add(p.x, p.y - 16, "+" + share, colour);
+    }
+
+    // A good match gets a word stamped on the screen: three or more of a colour, a chain burst,
+    // the face blast, or any move that pays a lot.
+    if (blasted) run.shout = { text: "Boom!", colour: "#FF9AD5", left: 1.3 };
+    else if (result.chainDepth > 1 || result.groupSize >= 4) run.shout = { text: "Splendid", colour: "#FFD84D", left: 1.2 };
+    else if (result.score >= 220) run.shout = { text: "Splendid", colour: "#FFD84D", left: 1.0 };
 
     // The gems tumble down into the gaps; ones new from the top start a row above the board.
     const cells = run.cells;
@@ -317,6 +345,37 @@ export default function Game() {
       if (cell.kind === run.grid.faceKind) drawFace(ctx, x, y, size, time, glow);
       else drawGem(ctx, x, y, size, cell.kind, glow);    }
 
+    // The word for a good match: it punches in with a bounce over the board, then fades away.
+    if (dt > 0 && run.shout) {
+      const shout = run.shout;
+      shout.left -= dt;
+      if (shout.left <= 0) {
+        run.shout = null;
+      } else {
+        const age = 1.2 - Math.min(1.2, shout.left);
+        const pop = age < 0.22 ? ease.back(age / 0.22) : 1;
+        const fade = shout.left < 0.35 ? shout.left / 0.35 : 1;
+        const cx = W / 2;
+        const cy = BOARD_Y + (ROWS * CELL) / 2 - 10;
+        ctx.save();
+        ctx.globalAlpha = fade;
+        ctx.translate(cx, cy);
+        ctx.scale(0.6 + pop * 0.4, 0.6 + pop * 0.4);
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.font = "bold 54px Georgia, 'Times New Roman', serif";
+        ctx.lineWidth = 10;
+        ctx.strokeStyle = "rgba(18, 8, 28, 0.92)";
+        ctx.strokeText(shout.text, 0, 0);
+        ctx.fillStyle = shout.colour;
+        ctx.fillText(shout.text, 0, 0);
+        ctx.restore();
+        ctx.textAlign = "left";
+        ctx.textBaseline = "alphabetic";
+        ctx.globalAlpha = 1;
+      }
+    }
+
     // A cell that just burst keeps crackling for a moment: small arcs and a thin spark ring, no light.
     if (dt > 0) {
       for (let i = run.shocks.length - 1; i >= 0; i--) {
@@ -368,12 +427,12 @@ export default function Game() {
       if (at >= 0 && at !== heldCell.current) {
         heldCell.current = at;
         if (!tapCell(at, run)) {
-          // Nothing to group there: say so softly, and let the rest of the board be tried at once.
+          // Nothing to match there: a gentle word only, no buzz and no lightning, and the rest of
+          // the board can be tried at once.
           heldCell.current = -1;
           if (run.grid.cells[at] >= 0) {
             const p = cellCentre(at);
             fx.popups.add(p.x, p.y - 6, "Group it", "#C9B8E8");
-            sfx.tap();
           }
         }
       }
@@ -435,6 +494,7 @@ export default function Game() {
     run.hint = [];
     run.hintLeft = 0;
     run.shocks = [];
+    run.shout = null;
     setCanUndo(false);
     setScoreOut(run.score);
     setGroupsOut(run.groups);
