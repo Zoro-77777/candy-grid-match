@@ -1,0 +1,9 @@
+{
+  "collections": {
+    "scores": {
+      "create": "signed-in",
+      "read": ["anyone"],
+      "fields": { "name": "string", "score": "number", "extra": "string" }
+    }
+  }
+}

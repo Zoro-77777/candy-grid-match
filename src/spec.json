@@ -1,0 +1,167 @@
+{
+  "summary": "Gem Harvest: a relaxing group-popping match puzzle set at a night market stall. Tap two or more touching gems of the same kind to burst them, spend a limited number of moves, and chase a high score; a group of four or more sets off a chain burst that pops the gems touching it. Play is free with no wallet, the best score stays on the device, and posting a score to the leaderboard asks for a wallet. Works inside MiniPay.",
+  "direction": "Midnight night-market: dark plum glass board with glossy faceted gems in jewel colours spilling light on every burst, amber accent on scores and moves, a compact top row with the canvas centred and big thumb-sized buttons, playful weigh-up type and generous space instead of clutter.",
+  "pages": [
+    {
+      "route": "/",
+      "purpose": "The game page. A compact top row (name Gem Harvest, best score, mute button), the game canvas inside a relative box, and a leaderboard card under it. Three screens live on the canvas: start (GameMenu over the drawn stall), playing (the grid, HUD with score and moves left), and game over (GameOver pa",
+      "elements": [
+        "GameCanvas 360x640 with onIdleFrame and onHidden",
+        "GameMenu with title Gem Harvest, tagline, How to play steps, Power-ups list (Chain burst, Bonus moves, Hint, Undo), wallet prop",
+        "HUD drawn on canvas: score, best, moves left, and a badge when moves are low",
+        "GameOver panel with score, best, Play again, Share, PostScore, and stats for groups cleared and best chain",
+        "Leaderboard card (useLeaderboard, Leaderboard) with a note that scores come from players' own devices",
+        "MiniFooter under the page in the Layout"
+      ]
+    },
+    {
+      "route": "/about, /how-to-use, /terms, /privacy, /support",
+      "purpose": "The kit's five info pages, rendered from MINI_APP in src/minipay/app.ts, inside the shared Layout with MiniFooter.",
+      "elements": [
+        "InfoPage for each route from INFO_ROUTES"
+      ]
+    }
+  ],
+  "contracts": [],
+  "data": [
+    {
+      "collection": "scores",
+      "rules": "scores rule exactly as SCORES_RULE in the kit: create signed-in, read anyone, fields name string, score number, extra string. Device-local play (best score, saved name, sound and vibration, last-best-move ghost) stays in localStorage through the kit."
+    }
+  ],
+  "acceptance": [
+    {
+      "name": "Start screen shows the menu with free play and no wallet needed",
+      "needs": "local",
+      "steps": [
+        {
+          "goto": "/"
+        },
+        {
+          "expect": {
+            "text": "Gem Harvest"
+          }
+        },
+        {
+          "expect": {
+            "text": "How to play"
+          }
+        },
+        {
+          "click": {
+            "role": "button",
+            "name": "How to play"
+          }
+        },
+        {
+          "expect": {
+            "text": "Tap two or more touching gems of the same kind"
+          }
+        },
+        {
+          "click": {
+            "text": "Play"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Playing shows the score panel and moves left, and a burst raises the score",
+      "needs": "local",
+      "steps": [
+        {
+          "goto": "/"
+        },
+        {
+          "click": {
+            "testid": "gb-play"
+          }
+        },
+        {
+          "expect": {
+            "text": "Moves"
+          }
+        },
+        {
+          "wait": 600
+        },
+        {
+          "click": {
+            "text": "Hint"
+          }
+        },
+        {
+          "wait": 400
+        }
+      ]
+    },
+    {
+      "name": "Sound and vibration switches are on the start screen",
+      "needs": "local",
+      "steps": [
+        {
+          "goto": "/"
+        },
+        {
+          "click": {
+            "role": "button",
+            "name": "Settings"
+          }
+        },
+        {
+          "expect": {
+            "text": "Sound"
+          }
+        },
+        {
+          "expect": {
+            "text": "Vibration"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Leaderboard loads for everyone and asks for a wallet only when posting",
+      "needs": "local",
+      "steps": [
+        {
+          "goto": "/"
+        },
+        {
+          "expect": {
+            "text": "Leaderboard"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Info pages describe the game",
+      "needs": "local",
+      "steps": [
+        {
+          "goto": "/"
+        },
+        {
+          "click": {
+            "text": "About"
+          }
+        },
+        {
+          "expect": {
+            "text": "About Gem Harvest"
+          }
+        },
+        {
+          "expect": {
+            "text": "not operated by Opera or MiniPay"
+          }
+        }
+      ]
+    }
+  ],
+  "outOfScope": [
+    "Contracts and on-chain work (leaderboard contract in MiniPay, score posting on a contract): deferred by the delivery contract to a later milestone",
+    "Payments, entry fees, shop and season pass",
+    "AI features and reminders"
+  ]
+}

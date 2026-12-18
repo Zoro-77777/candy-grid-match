@@ -1,2 +1,3 @@
-# candy-grid-match
-Candy Grid Match, built with GoodBuild
+# Candy Grid Match
+
+Built with [GoodBuild](https://goodbuildit.xyz). Edits made in GoodBuild are pushed here automatically.
