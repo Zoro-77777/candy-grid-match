@@ -135,6 +135,77 @@ export function drawFace(ctx: CanvasRenderingContext2D, x: number, y: number, si
   }
 }
 
+/**
+ * The game's logo: four balls in four different colours, each one live with electricity. A zigzag
+ * bolt cracks around every ball, and the whole mark is drawn in a box so it works at any size.
+ */
+export function drawLogo(ctx: CanvasRenderingContext2D, w: number, h: number, time = 0): void {
+  const size = Math.min(w, h);
+  const cx = w / 2;
+  const cy = h / 2;
+  const r = size * 0.16;
+  // Four balls in a diamond: two up, two down, each one a different jewel colour.
+  const balls: Array<[number, number, number]> = [
+    [-r * 1.05, -r * 1.02, 0], // ruby
+    [r * 1.05, -r * 1.02, 1], // jade
+    [-r * 1.05, r * 1.02, 3], // amber
+    [r * 1.05, r * 1.02, 4], // sapphire
+  ];
+  // A live halo behind the whole mark.
+  const halo = ctx.createRadialGradient(cx, cy, r * 0.4, cx, cy, size * 0.52);
+  halo.addColorStop(0, "rgba(139,233,255,0.30)");
+  halo.addColorStop(1, "rgba(139,233,255,0)");
+  ctx.fillStyle = halo;
+  ctx.beginPath();
+  ctx.arc(cx, cy, size * 0.52, 0, Math.PI * 2);
+  ctx.fill();
+  // The bolts first, so the balls sit on top of them.
+  const live = 0.55 + 0.45 * Math.sin(time * 6);
+  ctx.lineCap = "round";
+  for (let i = 0; i < balls.length; i++) {
+    const [bx, by] = balls[i];
+    const x = cx + bx;
+    const y = cy + by;
+    for (let k = 0; k < 2; k++) {
+      const a = (i * 1.7 + k * 3.1 + time * 1.6) % (Math.PI * 2);
+      const reach = r * (1.5 + 0.25 * Math.sin(time * 9 + i + k));
+      const ex = x + Math.cos(a) * reach;
+      const ey = y + Math.sin(a) * reach;
+      ctx.globalAlpha = 0.5 + 0.4 * live;
+      ctx.strokeStyle = "#8BE9FF";
+      ctx.lineWidth = Math.max(1, size * 0.035);
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      const nx = -(ey - y);
+      const ny = ex - x;
+      const len = Math.hypot(nx, ny) || 1;
+      for (let s = 1; s <= 2; s++) {
+        const t = s / 3;
+        const off = (s % 2 ? 1 : -1) * r * 0.28;
+        ctx.lineTo(x + (ex - x) * t + (nx / len) * off, y + (ey - y) * t + (ny / len) * off);
+      }
+      ctx.lineTo(ex, ey);
+      ctx.stroke();
+      ctx.globalAlpha = 0.85;
+      ctx.strokeStyle = "#F2FDFF";
+      ctx.lineWidth = Math.max(0.8, size * 0.016);
+      ctx.stroke();
+    }
+  }
+  ctx.globalAlpha = 1;
+  // The four balls, glossy, each with its own colour.
+  for (const [bx, by, kind] of balls) {
+    drawGem(ctx, cx + bx, cy + by, r * 2, kind);
+  }
+}
+
+/** The logo as a <Sprite> draw callback: four electrified balls for the menu and the header. */
+export function drawLogoIcon(size: number) {
+  return (ctx: CanvasRenderingContext2D, w: number, h: number) => {
+    drawLogo(ctx, w, h, 0.4);
+  };
+}
+
 /** A single gem for a <Sprite>: the draw callback Sprite wants. */
 export function drawGemIcon(kind: number, size: number) {
   return (ctx: CanvasRenderingContext2D, w: number, h: number) => {

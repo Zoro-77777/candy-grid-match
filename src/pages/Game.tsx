@@ -16,7 +16,7 @@ import { sfx, isMuted, setMuted, tone } from "../game/sound";
 import { Bolts, Particles, Popups, Shake, ease, lerp } from "../game/juice";
 import { declareGame, moved, probe, spawned } from "../game/probe";
 import { CELLS, COLS, ROWS, Board as Grid, groupScore, roundSetup } from "../game/harvest";
-import { GEM_COLOURS, drawBoardGlass, drawFace, drawGem, drawGemIcon, drawSlot, drawStall } from "../game/gems";
+import { GEM_COLOURS, drawBoardGlass, drawFace, drawGem, drawGemIcon, drawLogoIcon, drawSlot, drawStall } from "../game/gems";
 
 declareGame({ style: "puzzle", controls: ["tap"] });
 
@@ -551,7 +551,7 @@ export default function Game() {
             className="absolute inset-x-3 bottom-3"
             title="Gem Harvest"
             tagline="Burst gems before the stall shuts"
-            art={<Sprite draw={drawGemIcon(0, 56)} width={56} height={56} label="A ruby gem" />}
+            art={<Sprite draw={drawLogoIcon(60)} width={60} height={60} label="Gem Harvest logo: four coloured balls crackling with electricity" />}
             best={best}
             onPlay={() => begin(0)}
             playTestId="gb-play"
